@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1a1411">
+<title>Movie night</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+/* Design notes
+   Idea: the app is the dim room; the poster is the light. Tonight's poster glows over a blur of itself.
+   Palette: room #1a1411, surface #251d19, raised #30261f, ink #f4ebe1, muted #ad9d8e, ticket pink #ff9bb0, veto red #ff4b3e
+   Type: Instrument Serif for movie titles (film credits), Figtree for everything you tap or read
+   Layout: one phone column, fixed bottom tabs, bottom sheets for anything secondary */
+:root{--bg:#1a1411;--sf:#251d19;--rs:#30261f;--ink:#f4ebe1;--mut:#ad9d8e;--line:#3b2f28;--pink:#ff9bb0;--veto:#ff4b3e;
+  --serif:"Instrument Serif",Georgia,serif;--sans:Figtree,system-ui,sans-serif;--nav:64px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+body{padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit}
+img{display:block}
+:focus-visible{outline:2px solid var(--pink);outline-offset:3px;border-radius:8px}
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(12px)}
+.bar h1{margin:0;font:400 26px/1 var(--serif)}
+.icon{width:44px;height:44px;display:grid;place-items:center;border:0;background:none;border-radius:12px;cursor:pointer}
+.icon svg{width:24px;height:24px}
+.view{display:none;max-width:560px;margin:0 auto;padding:4px 16px 24px;position:relative}
+.view.on{display:block}
+.hint{color:var(--mut);font-size:14px;margin:0 0 14px}
+
+/* Tonight */
+#v-tonight{padding-top:0}
+.amb{position:fixed;inset:0;z-index:-1;background:center/cover no-repeat;filter:blur(48px) saturate(1.3);opacity:.38;transform:scale(1.2);transition:background-image .4s}
+.amb::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 0,var(--bg) 85%)}
+.hero{display:grid;justify-items:center;text-align:center;padding-top:8px}
+.poster{width:min(62vw,280px);aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:var(--rs);box-shadow:0 24px 60px rgb(0 0 0/.55),0 0 0 1px rgb(255 255 255/.06)}
+.poster img{width:100%;height:100%;object-fit:cover}
+.noposter{width:100%;height:100%;display:grid;place-items:center;padding:16px;font:italic 400 26px/1.1 var(--serif);color:var(--mut);background:linear-gradient(160deg,var(--rs),var(--sf))}
+.whose{margin:18px 0 0;font-size:14px;color:var(--mut)}
+.whose b{color:var(--pink);font-weight:600}
+.title{margin:2px 0 0;font:400 clamp(34px,9vw,46px)/1.02 var(--serif);text-wrap:balance;overflow-wrap:anywhere}
+.yr{color:var(--mut);margin:4px 0 0}
+.acts{display:grid;gap:10px;width:100%;max-width:320px;margin:18px auto 0}
+.btn{min-height:50px;border:0;border-radius:14px;background:var(--pink);color:#2a1318;font-weight:700;font-size:17px;cursor:pointer;padding:0 18px}
+.btn.quiet{background:var(--rs);color:var(--ink);font-weight:600}
+.btn:disabled{opacity:.4;cursor:default}
+.vetobtn{justify-self:center;min-height:36px;padding:0 14px;border-radius:8px;border:1.5px solid var(--veto);background:transparent;color:var(--veto);font-weight:800;font-size:13px;letter-spacing:.08em;cursor:pointer}
+.vetobtn:disabled{border-color:var(--line);color:var(--mut);letter-spacing:0;font-weight:600}
+.next{margin-top:34px}
+.next h2,.sheet h2{font:400 24px/1.1 var(--serif);margin:0 0 4px}
+.strip{display:flex;gap:12px;overflow-x:auto;padding:6px 0 4px;scroll-snap-type:x mandatory}
+.strip figure{flex:none;width:96px;margin:0;scroll-snap-align:start}
+.strip .poster{width:96px;border-radius:7px;box-shadow:none}
+.strip .noposter{font-size:15px}
+.strip figcaption{font-size:13px;color:var(--mut);margin-top:6px;line-height:1.3}
+.strip figcaption b{display:block;color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* reactions */
+.rxs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px;align-items:center}
+.chip{min-height:32px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--sf);font-size:15px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.chip.mine{border-color:var(--pink);background:color-mix(in srgb,var(--pink) 18%,var(--sf))}
+.chip small{font-size:13px;color:var(--mut)}
+.react{min-height:32px;padding:0 12px;border-radius:999px;border:1px dashed var(--line);background:none;color:var(--mut);font-size:14px;cursor:pointer}
+.rows .rxs{justify-content:flex-start;margin-top:6px}
+
+/* lists */
+.search{position:relative}
+.search input{width:100%;min-height:50px;padding:0 14px 0 44px;border-radius:14px;border:1.5px solid var(--line);background:var(--sf);color:var(--ink);font:16px var(--sans)}
+.search input::placeholder{color:var(--mut)}
+.search svg{position:absolute;left:14px;top:15px;width:20px;height:20px;color:var(--mut)}
+.results{margin:8px 0 18px;border-radius:14px;background:var(--sf);overflow:hidden}
+.results:empty{display:none}
+.results p{margin:0;padding:10px 14px 4px;font-size:13px;color:var(--mut)}
+.res{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:center;width:100%;padding:8px 14px;border:0;background:none;text-align:left;cursor:pointer;min-height:68px}
+.res+.res{border-top:1px solid var(--line)}
+.res .poster,.rows .poster{width:40px;border-radius:4px;box-shadow:none}
+.res .noposter,.rows .noposter{font-size:11px;padding:2px}
+.res b{display:block;font-weight:600;overflow-wrap:anywhere}
+.res span{font-size:14px;color:var(--mut)}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{display:grid;grid-template-columns:22px 48px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);background:var(--bg);touch-action:pan-y}
+.rows.others li{grid-template-columns:22px 48px minmax(0,1fr)}
+.rows .poster{width:48px}
+.rank{font:400 22px/1 var(--serif);color:var(--mut);text-align:center}
+.rows li:first-child .rank{color:var(--pink)}
+.rows .t{font-weight:600;overflow-wrap:anywhere;line-height:1.3}
+.rows .y{font-size:14px;color:var(--mut)}
+.handle{width:44px;height:44px;display:grid;place-items:center;border:0;background:none;color:var(--mut);cursor:grab;touch-action:none}
+.dragging{position:relative;z-index:3;box-shadow:0 10px 28px rgb(0 0 0/.5);border-radius:10px;transition:none!important}
+.rows.sorting li:not(.dragging){transition:transform .15s}
+.tag{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;color:var(--veto);vertical-align:1px}
+.people{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;margin-bottom:4px}
+.pp{flex:none;min-height:40px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:none;font-weight:600;cursor:pointer}
+.pp[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.empty{color:var(--mut);padding:24px 0;text-align:center}
+
+/* bottom nav */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(3,1fr);height:calc(var(--nav) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--sf);border-top:1px solid var(--line)}
+nav.tabs button{border:0;background:none;display:grid;place-items:center;align-content:center;gap:2px;font-size:12px;font-weight:600;color:var(--mut);cursor:pointer}
+nav.tabs svg{width:24px;height:24px}
+nav.tabs button[aria-current=page]{color:var(--pink)}
+
+/* sheets */
+.scrim{position:fixed;inset:0;z-index:10;background:rgb(0 0 0/.55);display:none;align-items:flex-end;justify-content:center}
+.scrim.on{display:flex}
+.sheet{width:100%;max-width:560px;max-height:86vh;overflow-y:auto;background:var(--sf);border-radius:20px 20px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom));animation:up .22s ease-out}
+.sheet::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 14px}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.sheet{animation:none}.amb{transition:none}}
+.sheet p{margin:6px 0 14px;color:var(--mut)}
+.sheet .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:14px 0}
+.emo{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.emo button{height:60px;font-size:30px;border-radius:14px;border:1.5px solid var(--line);background:var(--rs);cursor:pointer}
+.emo button.mine{border-color:var(--pink)}
+.steps{margin:14px 0 18px;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:34px 1fr;gap:10px;padding:10px 0}
+.steps li::before{content:counter(s);font:400 28px/1 var(--serif);color:var(--pink)}
+.steps b{display:block}
+.steps span{color:var(--mut);font-size:15px}
+.menu{display:grid;margin:6px 0 10px}
+.menu button{display:flex;justify-content:space-between;align-items:center;min-height:56px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;font-size:17px;cursor:pointer;padding:0 2px}
+.menu button span{color:var(--mut);font-size:14px}
+.fine{font-size:13px;color:var(--mut);margin-top:16px}
+.row2{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.mini{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--rs);font-size:14px;font-weight:600;cursor:pointer}
+.mini.danger{color:var(--veto)}
+.addp{display:flex;gap:8px;margin-top:14px}
+.addp input{flex:1;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font:16px var(--sans)}
+
+#toast{position:fixed;left:50%;bottom:calc(var(--nav) + 14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;width:max-content;max-width:calc(100% - 32px);display:none;align-items:center;gap:14px;padding:12px 16px;border-radius:14px;background:var(--ink);color:var(--bg);font-size:15px;box-shadow:0 10px 30px rgb(0 0 0/.4)}
+#toast.on{display:flex}
+#toast button{border:0;background:none;color:#b0274a;font-weight:700;min-height:32px;cursor:pointer}
+.offline{display:none;text-align:center;font-size:13px;color:var(--mut);padding:4px}
+.offline.on{display:block}
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1>Movie night</h1>
+  <button class="icon" id="menuBtn" aria-label="Menu: watched movies, how it works, settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+</header>
+<div class="offline" id="offline">Can't reach the queue right now. Retrying…</div>
+
+<main>
+  <section class="view on" id="v-tonight" aria-label="Tonight">
+    <div class="amb" id="amb"></div>
+    <div id="tonight"></div>
+    <div class="next" id="next"></div>
+  </section>
+
+  <section class="view" id="v-mine" aria-label="My list">
+    <p class="hint">Your #1 plays when it's your turn. Drag <b>≡</b> to reorder.</p>
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Add a movie" autocomplete="off" enterkeyhint="search" aria-label="Search for a movie to add">
+    </div>
+    <div class="results" id="results"></div>
+    <ol class="rows" id="mine"></ol>
+  </section>
+
+  <section class="view" id="v-all" aria-label="Everyone">
+    <p class="hint">Everyone's ranked picks. React to hype one up. Only the owner can change their list.</p>
+    <div class="people" id="people"></div>
+    <ol class="rows others" id="theirs"></ol>
+  </section>
+</main>
+
+<nav class="tabs" aria-label="Sections">
+  <button data-tab="tonight" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M10 9.5v5l4-2.5z" fill="currentColor"/></svg>Tonight</button>
+  <button data-tab="mine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>My list</button>
+  <button data-tab="all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14c2.3.2 4 1.8 4.5 4.5"/></svg>Everyone</button>
+</nav>
+
+<div class="scrim" id="scrim"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status"><span id="toastMsg"></span><button id="toastUndo" hidden>Undo</button></div>
+
+<script>
+{
+const SB = 'https://ogsgawiesiwcnhyywpmh.supabase.co';
+const SB_KEY = 'sb_publishable_RM5ne4iGCjMxYc-hfmj9yA_nIzfp_IM';
+const TMDB_KEY = 'e7de0097ea0357257f17560e6a72f1a2';
+const IMG = 'https://image.tmdb.org/t/p/';
+const EMOJI = ['🔥','❤️','😂','😱','😭','🍿','👀','😬'];
+const WEEK = 7*864e5;
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const okPath = p => typeof p === 'string' && /^\/[\w.-]+$/.test(p);
+const poster = (p, size, title) => okPath(p)
+  ? `<div class="poster"><img src="${IMG}${size}${p}" alt="" loading="lazy"></div>`
+  : `<div class="poster"><div class="noposter">${esc(title)}</div></div>`;
+const day = t => new Date(t).toLocaleDateString([], {month:'short', day:'numeric'});
+const poss = n => n + (/s$/i.test(n) ? "'" : "'s");
+
+// This phone's secret key. It never leaves the phone except to prove who you are.
+function secret(){
+  let s = null;
+  try { s = localStorage.getItem('mq_secret'); } catch(e){}
+  if (!s || s.length < 32) {
+    const a = new Uint8Array(32); crypto.getRandomValues(a);
+    s = [...a].map(b => b.toString(16).padStart(2,'0')).join('');
+    try { localStorage.setItem('mq_secret', s); } catch(e){}
+  }
+  return s;
+}
+const SECRET = secret();
+const flag = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ return null; } };
+
+const S = {me:null, people:[], movies:[], watched:[], reactions:[], vetoes:[], loaded:false};
+let tab = 'tonight', who = null, sheetKind = null, sheetArg = null, drag = null, busy = false;
+
+async function rpc(fn, args = {}){
+  const r = await fetch(`${SB}/rest/v1/rpc/${fn}`, {method:'POST', headers:{apikey:SB_KEY, 'Content-Type':'application/json'}, body:JSON.stringify(args)});
+  const t = await r.text();
+  if (!r.ok) { let m = ''; try { m = JSON.parse(t).message; } catch(e){} throw new Error(m || ('HTTP ' + r.status)); }
+  return t ? JSON.parse(t) : null;
+}
+const ERR = {
+  taken: 'Someone already picked that name. Pick yours.',
+  duplicate: "That's already on your list.",
+  veto_used: "You've used your veto this week.",
+  own_movie: "You can't veto your own pick.",
+  not_linked: 'This phone isn\'t linked to a name yet.',
+  not_admin: 'Only Felipe can change the rotation.',
+  list_full: 'Your list is full (200 movies).'
+};
+async function act(fn, args, done){
+  try { const r = await rpc(fn, {p_secret:SECRET, ...args}); if (done) done(r); }
+  catch(e){ toast(ERR[e.message] || ('Couldn\'t save: ' + e.message)); }
+  await load();
+}
+
+async function load(){
+  if (drag) return;
+  try {
+    const st = await rpc('get_state', {p_secret:SECRET});
+    Object.assign(S, st, {loaded:true});
+    $('#offline').classList.remove('on');
+  } catch(e){ $('#offline').classList.add('on'); }
+  render();
+}
+
+// Turn logic: rotation follows the people order. Next movie = top of the next person's list after
+// whoever's movie was watched last, skipping empty lists. A veto (since the last watch) drops a movie one spot.
+function derive(){
+  const names = S.people.map(p => p.name);
+  const lastAt = S.watched[0] ? Date.parse(S.watched[0].at) : 0;
+  const active = S.vetoes.filter(v => Date.parse(v.at) > lastAt);
+  const raw = {}; names.forEach(n => raw[n] = []);
+  S.movies.forEach(m => (raw[m.owner] ||= []).push(m));
+  const eff = {};
+  for (const n in raw) {
+    const it = raw[n].slice();
+    for (const v of active.slice().reverse()) {
+      const i = it.findIndex(m => m.id === v.movie);
+      if (i > -1 && i < it.length - 1) [it[i], it[i+1]] = [it[i+1], it[i]];
+    }
+    eff[n] = it;
+  }
+  let start = 0;
+  const lw = S.watched[0];
+  if (lw) { const k = names.indexOf(lw.owner); if (k > -1) start = k + 1; }
+  const line = [], ptr = {}, R = names.length;
+  for (let k = start, g = 0; R && line.length < 7 && g < R * 8; k++, g++) {
+    const n = names[k % R], p = ptr[n] || 0;
+    if (eff[n] && eff[n][p]) { line.push({owner:n, m:eff[n][p]}); ptr[n] = p + 1; }
+  }
+  return {raw, eff, line, active};
+}
+const vetoed = (D, id) => D.active.some(v => v.movie === id);
+function myVetoUntil(){
+  const mine = S.vetoes.filter(v => v.by === S.me && Date.now() - Date.parse(v.at) < WEEK);
+  return mine.length ? Math.min(...mine.map(v => Date.parse(v.at))) + WEEK : 0;
+}
+
+function rxRow(mid, center){
+  const counts = {};
+  S.reactions.filter(r => r.movie === mid).forEach(r => counts[r.emoji] = (counts[r.emoji] || 0) + 1);
+  const mine = (S.reactions.find(r => r.movie === mid && r.person === S.me) || {}).emoji;
+  const chips = Object.entries(counts).map(([e, c]) =>
+    `<button class="chip${mine === e ? ' mine' : ''}" data-a="rxchip" data-m="${esc(mid)}" data-e="${esc(e)}" aria-label="${esc(e)} ${c}${mine === e ? ', yours. Tap to remove' : '. Tap to add yours'}">${esc(e)}${c > 1 ? `<small>${c}</small>` : ''}</button>`).join('');
+  const btn = S.me ? `<button class="react" data-a="rx" data-m="${esc(mid)}">+ React</button>` : '';
+  return `<div class="rxs"${center ? '' : ' style="justify-content:flex-start"'}>${chips}${btn}</div>`;
+}
+
+function render(){
+  if (!S.loaded) { $('#tonight').innerHTML = '<p class="empty">Loading the queue…</p>'; return; }
+  const D = derive();
+  // Tonight
+  const top = D.line[0];
+  if (!top) {
+    $('#amb').style.backgroundImage = '';
+    $('#tonight').innerHTML = `<div class="hero"><div class="poster"><div class="noposter">Nothing queued</div></div>
+      <h2 class="title" style="margin-top:18px">Nothing queued yet</h2>
+      <p class="yr">Add a movie on My list. Once anyone has a pick, it shows up here.</p>
+      <div class="acts"><button class="btn" data-tab="mine">Add a movie</button></div></div>`;
+    $('#next').innerHTML = '';
+  } else {
+    const m = top.m;
+    $('#amb').style.backgroundImage = okPath(m.poster) ? `url("${IMG}w342${m.poster}")` : '';
+    const until = myVetoUntil();
+    let veto = '';
+    if (S.me && top.owner !== S.me) veto = until
+      ? `<button class="vetobtn" disabled>Veto used. Next one ${day(until)}</button>`
+      : `<button class="vetobtn" data-a="veto">VETO</button>`;
+    $('#tonight').innerHTML = `<div class="hero">
+      ${poster(m.poster, 'w500', m.title)}
+      <p class="whose"><b>${esc(poss(top.owner))} pick</b>, it's their turn</p>
+      <h2 class="title">${esc(m.title)}</h2>
+      ${m.year ? `<p class="yr">${esc(m.year)}</p>` : ''}
+      ${rxRow(m.id, true)}
+      <div class="acts">
+        <button class="btn" data-a="watched"${S.me ? '' : ' disabled'}>We watched it</button>
+        ${veto}
+      </div></div>`;
+    const rest = D.line.slice(1);
+    $('#next').innerHTML = rest.length ? `<h2>After that</h2><p class="hint">Turns go around the house in order.</p>
+      <div class="strip">${rest.map(x => `<figure>${poster(x.m.poster, 'w185', x.m.title)}<figcaption><b>${esc(x.m.title)}</b>${esc(poss(x.owner))} pick</figcaption></figure>`).join('')}</div>` : '';
+  }
+  // My list
+  if (!drag) {
+    const mine = S.me ? (D.raw[S.me] || []) : [];
+    $('#mine').innerHTML = !S.me ? '<li class="empty" style="display:block">Pick your name first (menu, top right).</li>'
+      : mine.length ? mine.map((m, i) => `<li data-id="${esc(m.id)}">
+          <span class="rank">${i + 1}</span>${poster(m.poster, 'w92', m.title)}
+          <div><div class="t">${esc(m.title)}${vetoed(D, m.id) ? '<span class="tag">vetoed</span>' : ''}</div>${m.year ? `<div class="y">${esc(m.year)}</div>` : ''}${rxRow(m.id)}</div>
+          <div class="row2" style="flex-wrap:nowrap;gap:0"><button class="icon" data-a="more" data-m="${esc(m.id)}" aria-label="More options for ${esc(m.title)}"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+          <button class="handle" aria-label="Drag to reorder ${esc(m.title)}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button></div></li>`).join('')
+      : '<li class="empty" style="display:block">Your list is empty. Search above and add your top pick first.</li>';
+  }
+  // Everyone
+  const names = S.people.map(p => p.name);
+  if (!who || !names.includes(who)) who = names.find(n => n !== S.me && (D.raw[n] || []).length) || names.find(n => n !== S.me) || names[0];
+  $('#people').innerHTML = names.map(n => `<button class="pp" data-a="who" data-n="${esc(n)}" aria-pressed="${n === who}">${esc(n)}${n === S.me ? ' (you)' : ''} <small style="opacity:.6;font-weight:400">${(D.raw[n] || []).length}</small></button>`).join('');
+  const theirs = D.eff[who] || [];
+  const person = S.people.find(p => p.name === who);
+  $('#theirs').innerHTML = theirs.length ? theirs.map((m, i) => `<li><span class="rank">${i + 1}</span>${poster(m.poster, 'w92', m.title)}
+      <div><div class="t">${esc(m.title)}${vetoed(D, m.id) ? '<span class="tag">vetoed</span>' : ''}</div>${m.year ? `<div class="y">${esc(m.year)}</div>` : ''}${rxRow(m.id)}</div></li>`).join('')
+    : `<li class="empty" style="display:block">${person && !person.claimed ? esc(who) + " hasn't joined yet." : 'No movies on this list yet.'}</li>`;
+  // first-run sheets
+  if (!S.me && sheetKind !== 'claim' && !sheetKind) openSheet('claim');
+  if (sheetKind && ['history','rotation','claim'].includes(sheetKind)) drawSheet();
+}
+
+// Tabs
+function go(t){
+  tab = t;
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + t));
+  document.querySelectorAll('nav.tabs button').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current','page') : b.removeAttribute('aria-current'));
+  window.scrollTo(0, 0);
+}
+
+// Sheets
+function openSheet(kind, arg){ sheetKind = kind; sheetArg = arg; drawSheet(); $('#scrim').classList.add('on'); }
+function closeSheet(){ if (sheetKind === 'claim' && !S.me) return; sheetKind = null; $('#scrim').classList.remove('on'); }
+function drawSheet(){
+  const el = $('#sheet'), D = derive(), meAdmin = (S.people.find(p => p.name === S.me) || {}).admin;
+  let h = '';
+  if (sheetKind === 'claim') {
+    const open = S.people.filter(p => !p.claimed);
+    h = `<h2>Which one are you?</h2><p>Tap your name once. This phone remembers you, no password needed.</p>
+      <div class="grid">${open.map(p => `<button class="btn quiet" data-a="claim" data-n="${esc(p.name)}">${esc(p.name)}</button>`).join('')}</div>
+      <p class="fine">${open.length ? "Name already taken on a new phone? Ask Felipe to unlink your old one." : "Everyone's names are taken. Ask Felipe to add you or unlink your old phone."}</p>`;
+  } else if (sheetKind === 'intro') {
+    h = `<h2>How movie night works</h2><ol class="steps">
+      <li><div><b>Rank your picks</b><span>Add movies on My list. Your #1 is what you'd show the house next.</span></div></li>
+      <li><div><b>Turns go around</b><span>Tonight shows the top pick of whoever's turn it is. Tap “We watched it” and the turn moves on.</span></div></li>
+      <li><div><b>One veto a week</b><span>Not feeling tonight's pick? Veto bumps it to #2 on that person's list, so their next pick plays instead.</span></div></li>
+      </ol><button class="btn" data-a="close" style="width:100%">Got it</button>`;
+  } else if (sheetKind === 'veto') {
+    const top = D.line[0]; if (!top) return closeSheet();
+    const nxt = (D.eff[top.owner] || [])[1];
+    h = `<h2>Veto ${esc(top.m.title)}?</h2>
+      <p>${nxt ? `It drops to #2 on ${esc(poss(top.owner))} list, and <b style="color:var(--ink)">${esc(nxt.title)}</b> plays tonight instead.` : `It's the only movie on ${esc(poss(top.owner))} list, so the turn passes to the next person.`}
+      You get one veto per week. Your next one would be ${day(Date.now() + WEEK)}.</p>
+      <div class="acts" style="max-width:none"><button class="btn" data-a="vetoGo" style="background:var(--veto);color:#fff">Veto it</button><button class="btn quiet" data-a="close">Keep it</button></div>`;
+  } else if (sheetKind === 'react') {
+    const mine = (S.reactions.find(r => r.movie === sheetArg && r.person === S.me) || {}).emoji;
+    h = `<h2>React</h2><p>Everyone sees your reaction. Only one per movie.</p>
+      <div class="emo">${EMOJI.map(e => `<button class="${mine === e ? 'mine' : ''}" data-a="rxset" data-e="${e}" aria-label="React ${e}">${e}</button>`).join('')}</div>
+      ${mine ? '<button class="btn quiet" data-a="rxset" data-e="" style="width:100%">Remove my reaction</button>' : ''}`;
+  } else if (sheetKind === 'more') {
+    const m = S.movies.find(x => x.id === sheetArg); if (!m) return closeSheet();
+    h = `<h2>${esc(m.title)}</h2><div class="menu">
+      <button data-a="toTop">Move to #1</button>
+      <button data-a="remove" style="color:var(--veto)">Remove from my list</button></div>`;
+  } else if (sheetKind === 'menu') {
+    h = `<h2>Menu</h2><div class="menu">
+      <button data-a="sheet" data-k="history">Watched <span>${S.watched.length}</span></button>
+      <button data-a="sheet" data-k="intro">How it works</button>
+      ${meAdmin ? '<button data-a="sheet" data-k="rotation">Rotation and people <span>Only you</span></button>' : ''}
+      </div><p class="fine">${S.me ? `This phone is linked to ${esc(S.me)}.` : 'This phone isn\'t linked yet.'}<br>Movie data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
+  } else if (sheetKind === 'history') {
+    h = `<h2>Watched</h2><p>Everything the house has seen, newest first.</p><ol class="rows others">${S.watched.map((m, i) => `<li style="grid-template-columns:48px minmax(0,1fr) auto">${poster(m.poster, 'w92', m.title)}
+        <div><div class="t">${esc(m.title)}</div><div class="y">${esc(poss(m.owner))} pick, ${day(m.at)}</div></div>
+        ${i === 0 && S.me ? `<button class="mini" data-a="unwatch" data-m="${esc(m.id)}">Undo</button>` : '<span></span>'}</li>`).join('') || '<li class="empty" style="display:block">Nothing watched yet.</li>'}</ol>`;
+  } else if (sheetKind === 'rotation') {
+    h = `<h2>Rotation and people</h2><p>Turns go in this order. Unlink frees a name so someone can claim it on a new phone.</p>
+      <ol class="rows others">${S.people.map((p, i) => `<li style="grid-template-columns:22px minmax(0,1fr) auto"><span class="rank">${i + 1}</span>
+        <div><div class="t">${esc(p.name)}</div><div class="y">${p.claimed ? 'Linked to a phone' : 'Not joined yet'}</div></div>
+        <div class="row2">${i ? `<button class="mini" data-a="up" data-n="${esc(p.name)}" aria-label="Move ${esc(p.name)} up">↑</button>` : ''}
+        ${p.claimed && p.name !== S.me ? `<button class="mini" data-a="unlink" data-n="${esc(p.name)}">Unlink</button>` : ''}
+        ${p.name !== S.me ? `<button class="mini danger" data-a="rmp" data-n="${esc(p.name)}">Remove</button>` : ''}</div></li>`).join('')}</ol>
+      <form class="addp" id="addp"><input id="pname" maxlength="40" placeholder="Add a roommate" required><button class="mini">Add</button></form>`;
+  }
+  el.innerHTML = h;
+  const f = $('#addp'); if (f) f.onsubmit = e => { e.preventDefault(); const n = $('#pname').value.trim(); if (n) act('admin_add_person', {p_name:n}); };
+}
+$('#scrim').addEventListener('click', e => { if (e.target.id === 'scrim') closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+
+// Toast
+let toastT, undoFn;
+function toast(msg, undo){
+  $('#toastMsg').textContent = msg; undoFn = undo || null; $('#toastUndo').hidden = !undo;
+  $('#toast').classList.add('on'); clearTimeout(toastT);
+  toastT = setTimeout(() => { $('#toast').classList.remove('on'); undoFn = null; }, undo ? 7000 : 3500);
+}
+$('#toastUndo').onclick = () => { const f = undoFn; $('#toast').classList.remove('on'); undoFn = null; if (f) f(); };
+
+// Clicks
+let rmArmed = null;
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-tab],[data-a]'); if (!t || t.disabled) return;
+  if (t.dataset.tab && !t.dataset.a) { closeSheet(); go(t.dataset.tab); if (t.dataset.tab === 'mine' && S.me) setTimeout(() => $('#q').focus(), 50); return; }
+  const a = t.dataset.a, m = t.dataset.m, n = t.dataset.n, D = derive(), top = D.line[0];
+  switch (a) {
+    case 'close': closeSheet(); break;
+    case 'sheet': openSheet(t.dataset.k); break;
+    case 'claim': act('claim', {p_name:n}, () => { S.me = n; closeSheet(); if (!flag('mq_intro')) { flag('mq_intro', '1'); openSheet('intro'); } toast('Welcome, ' + n + '!'); }); break;
+    case 'who': who = n; render(); break;
+    case 'watched': if (top && !busy) { busy = true; const mv = top.m; act('mark_watched', {p_movie:mv.id}, () => toast('Marked ' + mv.title + ' as watched', () => act('unwatch', {p_movie:mv.id}))).finally(() => busy = false); } break;
+    case 'unwatch': act('unwatch', {p_movie:m}, () => toast('Moved back to the queue')); break;
+    case 'veto': openSheet('veto'); break;
+    case 'vetoGo': if (top) { const mv = top.m; closeSheet(); act('veto', {p_movie:mv.id}, id => toast('Vetoed ' + mv.title, () => act('undo_veto', {p_id:id}))); } break;
+    case 'rx': openSheet('react', m); break;
+    case 'rxchip': { const mine = (S.reactions.find(r => r.movie === m && r.person === S.me) || {}).emoji; if (!S.me) break; act('react', {p_movie:m, p_emoji: mine === t.dataset.e ? '' : t.dataset.e}); break; }
+    case 'rxset': { const mv = sheetArg; closeSheet(); act('react', {p_movie:mv, p_emoji:t.dataset.e}); break; }
+    case 'more': openSheet('more', m); break;
+    case 'toTop': { const ids = (derive().raw[S.me] || []).map(x => x.id); const i = ids.indexOf(sheetArg); if (i > 0) { ids.splice(i, 1); ids.unshift(sheetArg); closeSheet(); act('reorder', {p_ids:ids}); } else closeSheet(); break; }
+    case 'remove': { const mv = S.movies.find(x => x.id === sheetArg); const ids = (derive().raw[S.me] || []).map(x => x.id), pos = ids.indexOf(sheetArg); closeSheet();
+      if (mv) act('remove_movie', {p_id:mv.id}, () => toast('Removed ' + mv.title, () => act('add_movie', {p_tmdb:mv.tmdb, p_title:mv.title, p_year:mv.year, p_poster:mv.poster}, nid => { const now = (derive().raw[S.me] || []).map(x => x.id).filter(x => x !== nid); now.splice(Math.min(pos, now.length), 0, nid); act('reorder', {p_ids:now}); }))); break; }
+    case 'up': { const ns = S.people.map(p => p.name), i = ns.indexOf(n); if (i > 0) { [ns[i-1], ns[i]] = [ns[i], ns[i-1]]; act('admin_set_order', {p_names:ns}); } break; }
+    case 'unlink': act('admin_unlink', {p_name:n}, () => toast(n + ' can now pick their name on a new phone')); break;
+    case 'rmp': if (rmArmed !== n) { rmArmed = n; t.textContent = 'Tap again: removes their list'; setTimeout(() => { if (rmArmed === n) { rmArmed = null; drawSheet(); } }, 3500); }
+      else { rmArmed = null; act('admin_remove_person', {p_name:n}, () => toast('Removed ' + n)); } break;
+  }
+});
+$('#menuBtn').onclick = () => openSheet('menu');
+
+// TMDB search
+let qT, qAbort, trending = null;
+async function tmdb(path, params){
+  const u = new URL('https://api.themoviedb.org/3' + path);
+  u.search = new URLSearchParams({api_key:TMDB_KEY, language:'en-US', include_adult:'false', ...params});
+  qAbort?.abort(); qAbort = new AbortController();
+  const r = await fetch(u, {signal:qAbort.signal});
+  if (!r.ok) throw new Error('tmdb ' + r.status);
+  return (await r.json()).results || [];
+}
+function showResults(list, label){
+  const mineIds = new Set((derive().raw[S.me] || []).map(m => m.tmdb));
+  $('#results').innerHTML = list.length ? `<p>${esc(label)}</p>` + list.slice(0, 8).map(r => {
+    const y = (r.release_date || '').slice(0, 4), have = mineIds.has(r.id);
+    return `<button class="res" data-add="${r.id}"${have ? ' disabled' : ''}>${poster(r.poster_path, 'w92', r.title)}<div><b>${esc(r.title)}</b><span>${esc(y || 'Year unknown')}${have ? ', on your list' : ''}</span></div></button>`;
+  }).join('') : `<p>No movies match that. Try a shorter title.</p>`;
+  $('#results')._list = list;
+}
+$('#q').addEventListener('input', () => {
+  clearTimeout(qT); const v = $('#q').value.trim();
+  if (!v) { showTrending(); return; }
+  qT = setTimeout(async () => { try { showResults(await tmdb('/search/movie', {query:v, page:'1'}), 'Results'); } catch(e){ if (e.name !== 'AbortError') $('#results').innerHTML = '<p>Movie search is unavailable right now.</p>'; } }, 250);
+});
+async function showTrending(){
+  try { trending ||= await tmdb('/trending/movie/week', {}); showResults(trending, 'Trending this week'); } catch(e){}
+}
+$('#q').addEventListener('focus', () => { if (!$('#q').value.trim()) showTrending(); });
+$('#results').addEventListener('click', e => {
+  const b = e.target.closest('[data-add]'); if (!b || b.disabled || !S.me) return;
+  const r = ($('#results')._list || []).find(x => String(x.id) === b.dataset.add); if (!r) return;
+  $('#q').value = ''; $('#results').innerHTML = '';
+  act('add_movie', {p_tmdb:r.id, p_title:r.title, p_year:(r.release_date || '').slice(0, 4) || null, p_poster:okPath(r.poster_path) ? r.poster_path : null}, () => toast('Added ' + r.title + ' to your list'));
+});
+
+// Drag to reorder (My list)
+const listEl = $('#mine');
+listEl.addEventListener('pointerdown', e => {
+  const h = e.target.closest('.handle'); if (!h) return;
+  e.preventDefault();
+  const li = h.closest('li'), items = [...listEl.children];
+  drag = {li, startY:e.clientY, idx:items.indexOf(li), to:items.indexOf(li), items, rects:items.map(x => x.getBoundingClientRect())};
+  h.setPointerCapture(e.pointerId); li.classList.add('dragging'); listEl.classList.add('sorting');
+});
+listEl.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dy = e.clientY - drag.startY, r = drag.rects[drag.idx], mid = r.top + r.height / 2 + dy;
+  drag.li.style.transform = `translateY(${dy}px)`;
+  let to = 0; drag.rects.forEach((x, j) => { if (j !== drag.idx && x.top + x.height / 2 < mid) to++; });
+  drag.to = to;
+  drag.items.forEach((x, j) => {
+    if (j === drag.idx) return;
+    let s = 0;
+    if (drag.idx < to && j > drag.idx && j <= to) s = -r.height;
+    if (to < drag.idx && j >= to && j < drag.idx) s = r.height;
+    x.style.transform = s ? `translateY(${s}px)` : '';
+  });
+});
+function endDrag(){
+  if (!drag) return;
+  const {idx, to, items} = drag;
+  items.forEach(x => x.style.transform = ''); drag.li.classList.remove('dragging'); listEl.classList.remove('sorting');
+  drag = null;
+  if (to !== idx) {
+    const ids = items.map(x => x.dataset.id), [mv] = ids.splice(idx, 1); ids.splice(to, 0, mv);
+    const order = new Map(ids.map((id, i) => [id, i]));
+    S.movies = S.movies.filter(x => x.owner !== S.me).concat(S.movies.filter(x => x.owner === S.me).sort((a, b) => order.get(a.id) - order.get(b.id)));
+    render(); act('reorder', {p_ids:ids});
+  }
+}
+listEl.addEventListener('pointerup', endDrag);
+listEl.addEventListener('pointercancel', endDrag);
+
+// Start + keep fresh
+load();
+setInterval(() => { if (document.visibilityState === 'visible') load(); }, 10000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load(); });
+}
+</script>
+</body>
+</html>
