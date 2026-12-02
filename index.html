@@ -361,7 +361,7 @@ function drawSheet(){
   let h = '';
   if (sheetKind === 'claim') {
     const open = S.people.filter(p => !p.claimed);
-    h = `<h2>Which one are you?</h2><p>Tap your name once. This phone remembers you, no password needed.</p>
+    h = `<h2>Which one are you?</h2><p>Tap your name once. This device remembers you, no password needed. You can unlink it later from the menu.</p>
       <div class="grid">${open.map(p => `<button class="btn quiet" data-a="claim" data-n="${esc(p.name)}">${esc(p.name)}</button>`).join('')}</div>
       <p class="fine">${open.length ? "Name already taken on a new phone? Ask Felipe to unlink your old one." : "Everyone's names are taken. Ask Felipe to add you or unlink your old phone."}</p>`;
   } else if (sheetKind === 'intro') {
@@ -392,7 +392,8 @@ function drawSheet(){
       <button data-a="sheet" data-k="history">Watched <span>${S.watched.length}</span></button>
       <button data-a="sheet" data-k="intro">How it works</button>
       ${meAdmin ? '<button data-a="sheet" data-k="rotation">Rotation and people <span>Only you</span></button>' : ''}
-      </div><p class="fine">${S.me ? `This phone is linked to ${esc(S.me)}.` : 'This phone isn\'t linked yet.'}<br>Movie data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
+      ${S.me ? '<button data-a="unlinkMe" style="color:var(--veto)">Unlink this device <span>Frees your name</span></button>' : ''}
+      </div><p class="fine">${S.me ? `This device is linked to ${esc(S.me)}. Unlink it to use your name on another phone or laptop.` : 'This device isn\'t linked yet.'}<br>Movie data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
   } else if (sheetKind === 'history') {
     h = `<h2>Watched</h2><p>Everything the house has seen, newest first.</p><ol class="rows others">${S.watched.map((m, i) => `<li style="grid-template-columns:48px minmax(0,1fr) auto">${poster(m.poster, 'w92', m.title)}
         <div><div class="t">${esc(m.title)}</div><div class="y">${esc(poss(m.owner))} pick, ${day(m.at)}</div></div>
@@ -445,6 +446,8 @@ document.addEventListener('click', e => {
       if (mv) act('remove_movie', {p_id:mv.id}, () => toast('Removed ' + mv.title, () => act('add_movie', {p_tmdb:mv.tmdb, p_title:mv.title, p_year:mv.year, p_poster:mv.poster}, nid => { const now = (derive().raw[S.me] || []).map(x => x.id).filter(x => x !== nid); now.splice(Math.min(pos, now.length), 0, nid); act('reorder', {p_ids:now}); }))); break; }
     case 'up': { const ns = S.people.map(p => p.name), i = ns.indexOf(n); if (i > 0) { [ns[i-1], ns[i]] = [ns[i], ns[i-1]]; act('admin_set_order', {p_names:ns}); } break; }
     case 'unlink': act('admin_unlink', {p_name:n}, () => toast(n + ' can now pick their name on a new phone')); break;
+    case 'unlinkMe': if (rmArmed !== '__me') { rmArmed = '__me'; t.firstChild.textContent = 'Tap again to unlink '; setTimeout(() => { if (rmArmed === '__me') { rmArmed = null; if (sheetKind === 'menu') drawSheet(); } }, 3500); }
+      else { rmArmed = null; act('unlink_me', {}, () => { const n = S.me; S.me = null; sheetKind = null; $('#scrim').classList.remove('on'); toast('Unlinked. ' + n + ' is free to pick on another device.'); }); } break;
     case 'rmp': if (rmArmed !== n) { rmArmed = n; t.textContent = 'Tap again: removes their list'; setTimeout(() => { if (rmArmed === n) { rmArmed = null; drawSheet(); } }, 3500); }
       else { rmArmed = null; act('admin_remove_person', {p_name:n}, () => toast('Removed ' + n)); } break;
   }
