@@ -50,11 +50,11 @@ img{display:block}
 .next{margin-top:34px}
 .next h2,.sheet h2{font:400 24px/1.1 var(--serif);margin:0 0 4px}
 .strip{display:flex;gap:12px;overflow-x:auto;padding:6px 0 4px;scroll-snap-type:x mandatory}
-.strip figure{flex:none;width:96px;margin:0;scroll-snap-align:start}
+.strip .fig{flex:none;width:96px;margin:0;padding:0;border:0;background:none;text-align:left;cursor:pointer;scroll-snap-align:start}
 .strip .poster{width:96px;border-radius:7px;box-shadow:none}
 .strip .noposter{font-size:15px}
-.strip figcaption{font-size:13px;color:var(--mut);margin-top:6px;line-height:1.3}
-.strip figcaption b{display:block;color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strip .cap{display:block;font-size:13px;color:var(--mut);margin-top:6px;line-height:1.3}
+.strip .cap b{display:block;color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* reactions */
 .rxs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px;align-items:center}
@@ -80,7 +80,8 @@ img{display:block}
 .res span{font-size:14px;color:var(--mut)}
 .rows{list-style:none;margin:0;padding:0}
 .rows li{display:grid;grid-template-columns:22px 48px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);background:var(--bg);touch-action:pan-y}
-.rows.others li{grid-template-columns:22px 48px minmax(0,1fr)}
+.rows.others li{grid-template-columns:22px 48px minmax(0,1fr) auto}
+.sheet .mvh{display:flex;gap:14px;align-items:center;margin-bottom:6px}.sheet .mvh .poster{width:56px;flex:none;border-radius:6px;box-shadow:none}.sheet .mvh .noposter{font-size:11px}
 .rows .poster{width:48px}
 .rank{font:400 22px/1 var(--serif);color:var(--mut);text-align:center}
 .rows li:first-child .rank{color:var(--pink)}
@@ -225,7 +226,8 @@ const ERR = {
   own_movie: "You can't veto your own pick.",
   not_linked: 'This phone isn\'t linked to a name yet.',
   not_admin: 'Only Felipe can change the rotation.',
-  list_full: 'Your list is full (200 movies).'
+  list_full: 'Your list is full (200 movies).',
+  not_your_turn: "It isn't your turn right now." 
 };
 async function act(fn, args, done){
   try { const r = await rpc(fn, {p_secret:SECRET, ...args}); if (done) done(r); }
@@ -260,9 +262,7 @@ function derive(){
     }
     eff[n] = it;
   }
-  let start = 0;
-  const lw = S.watched[0];
-  if (lw) { const k = names.indexOf(lw.owner); if (k > -1) start = k + 1; }
+  const start = 0; // people arrive sorted by their place in the turn line
   const line = [], ptr = {}, R = names.length;
   for (let k = start, g = 0; R && line.length < 7 && g < R * 8; k++, g++) {
     const n = names[k % R], p = ptr[n] || 0;
@@ -308,17 +308,18 @@ function render(){
       : `<button class="vetobtn" data-a="veto">VETO</button>`;
     $('#tonight').innerHTML = `<div class="hero">
       ${poster(m.poster, 'w500', m.title)}
-      <p class="whose"><b>${esc(poss(top.owner))} pick</b>, it's their turn</p>
+      <p class="whose">${top.owner === S.me ? "<b>Your pick</b>, it's your turn" : `<b>${esc(poss(top.owner))} pick</b>, it's their turn`}</p>
       <h2 class="title">${esc(m.title)}</h2>
       ${m.year ? `<p class="yr">${esc(m.year)}</p>` : ''}
       ${rxRow(m.id, true)}
       <div class="acts">
         <button class="btn" data-a="watched"${S.me ? '' : ' disabled'}>We watched it</button>
+        ${S.me && top.owner === S.me ? `<button class="btn quiet" data-a="skip">Skip my turn</button><p class="hint" style="margin:-2px 0 0">You go to the back of the line. Your movie stays on your list.</p>` : ''}
         ${veto}
       </div></div>`;
     const rest = D.line.slice(1);
-    $('#next').innerHTML = rest.length ? `<h2>After that</h2><p class="hint">Turns go around the house in order.</p>
-      <div class="strip">${rest.map(x => `<figure>${poster(x.m.poster, 'w185', x.m.title)}<figcaption><b>${esc(x.m.title)}</b>${esc(poss(x.owner))} pick</figcaption></figure>`).join('')}</div>` : '';
+    $('#next').innerHTML = rest.length ? `<h2>After that</h2><p class="hint">Turns go around the house in order. Watched one of these early? Tap its poster.</p>
+      <div class="strip">${rest.map(x => `<button class="fig" data-a="mv" data-m="${esc(x.m.id)}" aria-label="${esc(x.m.title)}, ${esc(poss(x.owner))} pick. Options">${poster(x.m.poster, 'w185', x.m.title)}<span class="cap"><b>${esc(x.m.title)}</b>${esc(poss(x.owner))} pick</span></button>`).join('')}</div>` : '';
   }
   // My list
   if (!drag) {
@@ -338,7 +339,7 @@ function render(){
   const theirs = D.eff[who] || [];
   const person = S.people.find(p => p.name === who);
   $('#theirs').innerHTML = theirs.length ? theirs.map((m, i) => `<li><span class="rank">${i + 1}</span>${poster(m.poster, 'w92', m.title)}
-      <div><div class="t">${esc(m.title)}${vetoed(D, m.id) ? '<span class="tag">vetoed</span>' : ''}</div>${m.year ? `<div class="y">${esc(m.year)}</div>` : ''}${rxRow(m.id)}</div></li>`).join('')
+      <div><div class="t">${esc(m.title)}${vetoed(D, m.id) ? '<span class="tag">vetoed</span>' : ''}</div>${m.year ? `<div class="y">${esc(m.year)}</div>` : ''}${rxRow(m.id)}</div><button class="icon" data-a="mv" data-m="${esc(m.id)}" aria-label="Options for ${esc(m.title)}"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></li>`).join('')
     : `<li class="empty" style="display:block">${person && !person.claimed ? esc(who) + " hasn't joined yet." : 'No movies on this list yet.'}</li>`;
   // first-run sheets
   if (!S.me && sheetKind !== 'claim' && !sheetKind) openSheet('claim');
@@ -365,7 +366,7 @@ function drawSheet(){
   } else if (sheetKind === 'intro') {
     h = `<h2>How movie night works</h2><ol class="steps">
       <li><div><b>Rank your picks</b><span>Add movies on My list. Your #1 is what you'd show the house next.</span></div></li>
-      <li><div><b>Turns go around</b><span>Tonight shows the top pick of whoever's turn it is. Tap “We watched it” and the turn moves on.</span></div></li>
+      <li><div><b>Turns go around</b><span>Tonight shows the top pick of whoever's first in line. Watched it? They go to the back. Not feeling your own pick tonight? Skip your turn.</span></div></li>
       <li><div><b>One veto a week</b><span>Not feeling tonight's pick? Veto bumps it to #2 on that person's list, so their next pick plays instead.</span></div></li>
       </ol><button class="btn" data-a="close" style="width:100%">Got it</button>`;
   } else if (sheetKind === 'veto') {
@@ -384,7 +385,17 @@ function drawSheet(){
     const m = S.movies.find(x => x.id === sheetArg); if (!m) return closeSheet();
     h = `<h2>${esc(m.title)}</h2><div class="menu">
       <button data-a="toTop">Move to #1</button>
+      <button data-a="mv" data-m="${esc(m.id)}">We watched this</button>
       <button data-a="remove" style="color:var(--veto)">Remove from my list</button></div>`;
+  } else if (sheetKind === 'mv') {
+    const m = S.movies.find(x => x.id === sheetArg); if (!m) return closeSheet();
+    const top = D.line[0], isTop = top && top.m.id === m.id, cur = top && top.owner;
+    const who = m.owner === S.me ? 'You use' : esc(m.owner) + ' uses';
+    const back = m.owner === S.me ? 'go' : 'goes';
+    h = `<div class="mvh">${poster(m.poster, 'w92', m.title)}<div><h2>${esc(m.title)}</h2><p style="margin:0">${esc(poss(m.owner))} pick${m.year ? ', ' + esc(m.year) : ''}</p></div></div>
+      <p>${isTop ? `This is tonight's pick. ${who} up their turn and ${back} to the back of the line.`
+        : `Watched it early? ${who} up their turn and ${back} to the back of the line.${cur && cur !== m.owner ? ` ${cur === S.me ? "You're" : esc(cur) + ' is'} still up tonight.` : ''}`}</p>
+      <div class="acts" style="max-width:none"><button class="btn" data-a="watchedAny">We watched this</button><button class="btn quiet" data-a="close">Cancel</button></div>`;
   } else if (sheetKind === 'menu') {
     h = `<h2>Menu</h2><div class="menu">
       <button data-a="sheet" data-k="history">Watched <span>${S.watched.length}</span></button>
@@ -439,6 +450,9 @@ document.addEventListener('click', e => {
     case 'rxchip': { const mine = (S.reactions.find(r => r.movie === m && r.person === S.me) || {}).emoji; if (!S.me) break; act('react', {p_movie:m, p_emoji: mine === t.dataset.e ? '' : t.dataset.e}); break; }
     case 'rxset': { const mv = sheetArg; closeSheet(); act('react', {p_movie:mv, p_emoji:t.dataset.e}); break; }
     case 'more': openSheet('more', m); break;
+    case 'mv': openSheet('mv', m); break;
+    case 'watchedAny': { const mv = S.movies.find(x => x.id === sheetArg); closeSheet(); if (mv) act('mark_watched', {p_movie:mv.id}, () => toast('Marked ' + mv.title + ' as watched', () => act('unwatch', {p_movie:mv.id}))); break; }
+    case 'skip': act('skip_turn', {}, prev => toast("Skipped. You're at the back of the line", () => act('unskip_turn', {p_ord:prev}))); break;
     case 'toTop': { const ids = (derive().raw[S.me] || []).map(x => x.id); const i = ids.indexOf(sheetArg); if (i > 0) { ids.splice(i, 1); ids.unshift(sheetArg); closeSheet(); act('reorder', {p_ids:ids}); } else closeSheet(); break; }
     case 'remove': { const mv = S.movies.find(x => x.id === sheetArg); const ids = (derive().raw[S.me] || []).map(x => x.id), pos = ids.indexOf(sheetArg); closeSheet();
       if (mv) act('remove_movie', {p_id:mv.id}, () => toast('Removed ' + mv.title, () => act('add_movie', {p_tmdb:mv.tmdb, p_title:mv.title, p_year:mv.year, p_poster:mv.poster}, nid => { const now = (derive().raw[S.me] || []).map(x => x.id).filter(x => x !== nid); now.splice(Math.min(pos, now.length), 0, nid); act('reorder', {p_ids:now}); }))); break; }
