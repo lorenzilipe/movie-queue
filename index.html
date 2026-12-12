@@ -435,7 +435,7 @@ $('#toastUndo').onclick = () => { const f = undoFn; $('#toast').classList.remove
 let rmArmed = null;
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tab],[data-a]'); if (!t || t.disabled) return;
-  if (t.dataset.tab && !t.dataset.a) { closeSheet(); go(t.dataset.tab); if (t.dataset.tab === 'mine' && S.me) setTimeout(() => $('#q').focus(), 50); return; }
+  if (t.dataset.tab && !t.dataset.a) { closeSheet(); closeSearch(); go(t.dataset.tab); return; }
   const a = t.dataset.a, m = t.dataset.m, n = t.dataset.n, D = derive(), top = D.line[0];
   switch (a) {
     case 'close': closeSheet(); break;
@@ -487,13 +487,14 @@ function showResults(list, label){
 }
 $('#q').addEventListener('input', () => {
   clearTimeout(qT); const v = $('#q').value.trim();
-  if (!v) { showTrending(); return; }
+  if (!v) { closeSearch(); return; }
   qT = setTimeout(async () => { try { showResults(await tmdb('/search/movie', {query:v, page:'1'}), 'Results'); } catch(e){ if (e.name !== 'AbortError') $('#results').innerHTML = '<p>Movie search is unavailable right now.</p>'; } }, 250);
 });
-async function showTrending(){
-  try { trending ||= await tmdb('/trending/movie/week', {}); showResults(trending, 'Trending this week'); } catch(e){}
-}
-$('#q').addEventListener('focus', () => { if (!$('#q').value.trim()) showTrending(); });
+function closeSearch(){ clearTimeout(qT); qAbort?.abort(); $('#results').innerHTML = ''; }
+$('#q').addEventListener('focus', () => { if ($('#q').value.trim()) $('#q').dispatchEvent(new Event('input')); });
+// Tap anywhere outside the search box or its results: close the suggestions.
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.search, #results')) closeSearch(); });
+$('#q').addEventListener('keydown', e => { if (e.key === 'Escape') { closeSearch(); $('#q').blur(); } });
 $('#results').addEventListener('click', e => {
   const b = e.target.closest('[data-add]'); if (!b || b.disabled || !S.me) return;
   const r = ($('#results')._list || []).find(x => String(x.id) === b.dataset.add); if (!r) return;
