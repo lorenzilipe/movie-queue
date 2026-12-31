@@ -1,12 +1,17 @@
 # Keeps the free Supabase project awake.
-# Free projects pause after about a week with no activity. This calls the
-# read-only get_state RPC every 3 days so that never happens.
+# Supabase pauses free projects with "low activity" over 7 days, and says that
+# typically "a few user requests to the database each day" is enough to avoid it.
+# One request every 3 days was not enough: the project paused in December 2026
+# even though the last four requests worked. So this makes 3 requests every 4 hours
+# (about 18 a day). Supabase publishes no exact threshold; only a paid plan is
+# guaranteed not to pause. https://supabase.com/docs/guides/platform/free-project-pausing
+# get_state is read-only and reads the real tables.
 # The URL and publishable key are the same public values that index.html uses.
 name: Supabase keep-alive
 
 on:
   schedule:
-    - cron: '17 15 */3 * *'   # 15:17 UTC (7:17 / 8:17 AM Pacific) every 3rd day of the month
+    - cron: '23 */4 * * *'    # every 4 hours; GitHub may start it late
   workflow_dispatch:          # "Run workflow" button in the Actions tab
 
 permissions: {}
@@ -14,17 +19,22 @@ permissions: {}
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       SB: https://ogsgawiesiwcnhyywpmh.supabase.co
       SB_KEY: sb_publishable_RM5ne4iGCjMxYc-hfmj9yA_nIzfp_IM
     steps:
-      - name: Call get_state
+      - name: Call get_state 3 times
         run: |
-          curl --silent --show-error --fail-with-body \
-            --retry 3 --retry-delay 20 --retry-all-errors \
-            -X POST "$SB/rest/v1/rpc/get_state" \
-            -H "apikey: $SB_KEY" \
-            -H "Content-Type: application/json" \
-            -d '{}' -o state.json
-          echo "OK: $(jq '.people | length' state.json) people, $(jq '.movies | length' state.json) queued movies"
+          for i in 1 2 3; do
+            curl --silent --show-error --fail-with-body --max-time 30 \
+              --retry 3 --retry-delay 20 --retry-all-errors \
+              -X POST "$SB/rest/v1/rpc/get_state" \
+              -H "apikey: $SB_KEY" \
+              -H "Content-Type: application/json" \
+              -d '{}' -o state.json
+            # Fail (GitHub then emails the owner) if the reply is not real app data.
+            jq -er '"OK: \(.people | length) people, \(.movies | length) queued movies"
+                    | select(startswith("OK: 0 ") | not)' state.json
+            if [ "$i" -lt 3 ]; then sleep 10; fi
+          done
